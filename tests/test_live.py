@@ -52,6 +52,10 @@ def test_live_practice_reset_and_rbac(live_store):
     command("practice", "scale-web")
     with live_store.access() as state:
         namespace = state["session"]["labs"]["scale-web"]
+    status = command("status")
+    assert f"-n {namespace} get deployments,pods" in status
+    assert "kube-trainer grade" in status
+    assert "힌트 2/3" in command("hint", "--level", "2")
     assert "FAIL" in command("grade")
     hint = call_mcp(live_store.root, "hint", {"level": 2})
     assert hint["available"] and hint["level"] == 2

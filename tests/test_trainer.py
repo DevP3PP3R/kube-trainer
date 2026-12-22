@@ -33,6 +33,21 @@ def test_catalog_and_cli(monkeypatch, tmp_path):
     assert runner.invoke(app, ["practice", "scale-web"]).exit_code == 1
 
 
+def test_lessons_and_hints_work_without_cluster(monkeypatch, tmp_path):
+    monkeypatch.setenv("KUBE_TRAINER_HOME", str(tmp_path))
+    for problem in CATALOG.values():
+        lesson = runner.invoke(app, ["learn", problem.id])
+        assert lesson.exit_code == 0, lesson.output
+        for section in ("개념 및 학습 목표", "관련 리소스의 동작 원리", "예시 명령어와 옵션 설명",
+                        "단계별 실습 안내", "자주 발생하는 오류", "핵심 내용 요약"):
+            assert section in lesson.output
+        for level in range(1, 4):
+            result = runner.invoke(app, ["hint", problem.id, "--level", str(level)])
+            assert result.exit_code == 0, result.output
+            assert f"힌트 {level}/3" in result.output
+    assert not Store().path.exists()
+
+
 def test_rules_reject_broader_grants():
     get = {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]}
     list_ = {**get, "verbs": ["list"]}
@@ -97,6 +112,7 @@ def test_exam_disables_mcp_even_with_leftover_reader(monkeypatch, tmp_path):
     assert not call_mcp(tmp_path, "hint", {"level": 3})["available"]
     assert not call_mcp(tmp_path, "lab_status")["available"]
     assert runner.invoke(app, ["learn", "scale-web"]).exit_code == 1
+    assert runner.invoke(app, ["hint", "scale-web"]).exit_code == 1
     assert runner.invoke(app, ["coach"]).exit_code == 1
 
 

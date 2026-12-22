@@ -38,19 +38,16 @@ KUBE_TRAINER_PROXY=http://192.168.252.1:18767 bash scripts/bootstrap-cluster.sh
 ```bash
 kube-trainer list
 kube-trainer learn scale-web
+```
+
+`learn`은 한국어로 개념과 학습 목표, 리소스 동작 원리, 예시 명령과 옵션, 단계별 실습, 자주 발생하는 오류, 핵심 요약을 보여 줍니다. 예시는 별도 이름과 네임스페이스를 사용합니다. 예시 속 `kubectl` 명령은 학습용 클러스터에서 실행하고, 실제 문제에서는 아래에서 안내하는 kubeconfig와 네임스페이스를 사용하세요.
+
+```bash
 kube-trainer practice scale-web
 kube-trainer status
 ```
 
-`status`의 `scale-web [kt-…]`에서 대괄호 안의 네임스페이스를 확인합니다. 아래 입력 프롬프트에 이 이름을 붙여 넣으면 현재 Deployment를 확인할 수 있습니다.
-
-```bash
-printf '실습 네임스페이스: '
-IFS= read -r LAB_NAMESPACE
-kubectl --kubeconfig "$PWD/.trainer/admin.kubeconfig" -n "$LAB_NAMESPACE" get deployment shop
-```
-
-문제에 적힌 조건을 만족하도록 같은 kubeconfig와 네임스페이스에서 직접 풉니다. 풀이 후에는 `grade`로 어떤 검사를 통과했는지 확인합니다.
+`practice`와 `status`는 영어 문제, 작업 네임스페이스, 바로 복사할 수 있는 읽기 전용 `kubectl` 조회 명령, 채점 방법을 표시합니다. 문제에 적힌 조건을 만족하도록 같은 kubeconfig와 네임스페이스에서 직접 풉니다. 풀이 후에는 `grade`의 PASS/FAIL 표로 결과를 확인합니다.
 
 ```bash
 kube-trainer grade
@@ -61,9 +58,17 @@ kube-trainer finish
 
 `reset`은 풀이 리소스를 지우고 동일한 문제의 초기 환경을 다시 만듭니다. `finish`는 세션의 네임스페이스를 삭제합니다. 두 명령 모두 채점 이력을 보존합니다. 부분 실패로 세션이 남으면 `status`로 상태를 확인한 뒤 연습 환경에서는 `reset`, 세션을 종료할 때는 `finish`를 다시 실행할 수 있습니다.
 
-## Codex와 MCP
+## 정적 힌트와 선택형 Codex 코치
 
-Codex CLI에 ChatGPT 계정으로 로그인한 상태에서, 연습 세션을 시작한 뒤 요청합니다. 단계는 1(개념), 2(진단), 3(구체적인 점검 대상)입니다.
+`hint`는 로컬의 한국어 힌트를 표시하므로 AI 사용량이나 클러스터 조회가 필요하지 않습니다. 문제 ID를 생략하면 진행 중인 연습 문제를 사용합니다. ID를 지정하면 연습을 시작하기 전에도 읽을 수 있습니다. 1단계는 개념, 2단계는 진단 방향, 3단계는 구체적인 점검 대상입니다.
+
+```bash
+kube-trainer hint scale-web --level 1
+kube-trainer hint --level 2
+kube-trainer hint --level 3
+```
+
+실제 클러스터 상태를 반영한 안내가 필요하면 Codex CLI에 ChatGPT 계정으로 로그인한 뒤, 연습 세션에서 코치를 요청합니다.
 
 ```bash
 codex login status
@@ -87,7 +92,7 @@ kube-trainer exam submit
 kube-trainer finish
 ```
 
-기본 시간은 문제 리소스 생성 후 120분이며 `--minutes`로 줄일 수 있습니다. 채점 완료 시각이 마감 전에 들어오도록 여유를 두고 제출하세요. 기한이 지나면 미제출로 처리하고 늦은 클러스터 상태는 채점하지 않습니다. 점수는 영역 비중에 따라 총 100점이며 합격 기준은 66점입니다. 모의시험 세션 전체에서 `coach`, MCP 조회·힌트 및 개념 학습 명령을 차단합니다. [Linux Foundation CKA FAQ](https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks)
+기본 시간은 문제 리소스 생성 후 120분이며 `--minutes`로 줄일 수 있습니다. 채점 완료 시각이 마감 전에 들어오도록 여유를 두고 제출하세요. 기한이 지나면 미제출로 처리하고 늦은 클러스터 상태는 채점하지 않습니다. 점수는 영역 비중에 따라 총 100점이며 합격 기준은 66점입니다. 모의시험 세션 전체에서 정적 힌트(`hint`), `coach`, MCP 조회·힌트 및 개념 학습 명령을 차단합니다. [Linux Foundation CKA FAQ](https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks)
 
 ## 커리큘럼과 구현 범위
 

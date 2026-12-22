@@ -5,21 +5,38 @@ import sys
 from datetime import UTC, datetime
 from fractions import Fraction
 from functools import wraps
+from shlex import quote
 from time import time
 from uuid import uuid4
 
 import typer
 from kubernetes.client.exceptions import ApiException
 from kubernetes.config.config_exception import ConfigException
+from rich import box
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
 from urllib3.exceptions import HTTPError
 
 from .catalog import CATALOG, DOMAIN_WEIGHTS
 from .cluster import Cluster, TrainerError
+from .lessons import LESSONS
 from .state import Store, atomic_json
 
 app = typer.Typer(no_args_is_help=True)
 exam = typer.Typer(no_args_is_help=True, help="시간 제한이 있는 CKA 모의시험")
 app.add_typer(exam, name="exam")
+console = Console()
+errors = Console(stderr=True)
+INSPECTION = {
+    "pod-reader": "get serviceaccounts,roles,rolebindings",
+    "scale-web": "get deployments,pods",
+    "expose-api": "get services,endpointslices,pods",
+    "share-scratch": "get pods",
+    "repair-readiness": "get deployments,pods",
+}
 
 
 def report_errors(command):
@@ -28,9 +45,9 @@ def report_errors(command):
         try:
             return command(*args, **kwargs)
         except (TrainerError, ConfigException, HTTPError, OSError, ValueError) as error:
-            typer.echo(str(error), err=True)
+            errors.print(Text(str(error), style="bold red"))
         except ApiException as error:
-            typer.echo(f"Kubernetes API 오류 ({error.status}): {error.reason}", err=True)
+            errors.print(Text(f"Kubernetes API 오류 ({error.status}): {error.reason}", style="bold red"))
         raise typer.Exit(1)
     return wrapped
 
@@ -86,14 +103,39 @@ def start_session(problem_ids, mode, minutes=None):
 
 
 def show_session(store, session):
-    typer.echo(f"{session['mode']} · {session['phase']}")
+    practice_mode = session["mode"] == "practice"
+    mode = "연습" if practice_mode else "모의시험"
+    console.rule(Text(f"{mode} · {session['phase']}", style="bold cyan"))
     if session["deadline"] is not None and session["phase"] == "active":
         seconds = max(0, int(session["deadline"] - time()))
-        typer.echo(f"남은 시간 {seconds // 60:02d}:{seconds % 60:02d}")
+        console.print(Text(f"남은 시간 {seconds // 60:02d}:{seconds % 60:02d}", style="bold yellow"))
+    console.print(Text(f"실습 kubeconfig  {store.admin}"), soft_wrap=True)
+    if session["phase"] != "active":
+        if practice_mode:
+            console.print("환경을 다시 만들려면 [bold]kube-trainer reset[/bold]을 실행하세요.")
+        console.print("세션을 정리하려면 [bold]kube-trainer finish[/bold]를 실행하세요.")
+        return
     for problem_id, namespace in session["labs"].items():
-        if session["phase"] == "active":
-            typer.echo(f"\n{problem_id} [{namespace}]\n{CATALOG[problem_id].prompt}")
-    typer.echo(f"\n실습 kubeconfig  {store.admin}")
+        body = Text()
+        body.append(f"작업 네임스페이스  {namespace}\n\n", style="bold cyan")
+        body.append(CATALOG[problem_id].prompt)
+        console.print(Panel(body, title=problem_id, title_align="left", border_style="cyan"))
+        inspection = INSPECTION[problem_id] if practice_mode else "get all"
+        console.print(Text(
+            f"kubectl --kubeconfig {quote(str(store.admin))} -n {quote(namespace)} {inspection}",
+            style="cyan",
+        ), soft_wrap=True)
+    grade_command = "grade" if practice_mode else "exam submit"
+    console.print(Markdown(
+        f"1. 위 네임스페이스에서 영어 문제에 적힌 작업을 수행하세요.\n"
+        f"2. 위 `kubectl` 명령으로 리소스를 확인하세요. 문제를 다시 보려면 `kube-trainer status`를 실행하세요.\n"
+        f"3. 작업이 끝나면 `kube-trainer {grade_command}`로 채점하세요."
+    ))
+    if practice_mode:
+        console.print(Markdown(
+            "도움이 필요하면 `kube-trainer hint --level 1`부터 확인하세요. "
+            "정리하려면 `kube-trainer finish`를 실행하세요."
+        ))
 
 
 def cleanup(store, cluster, state, session):
@@ -120,9 +162,12 @@ def show_attempt(attempt):
     total = Fraction()
     for problem_id, results in attempt["problems"].items():
         earned = sum(results.values())
-        typer.echo(f"{problem_id} · {earned}/{len(results)}")
+        table = Table(title=f"{problem_id} · {earned}/{len(results)}", title_justify="left", box=box.SIMPLE)
+        table.add_column("결과", no_wrap=True)
+        table.add_column("채점 기준")
         for label, passed in results.items():
-            typer.echo(f"  {'PASS' if passed else 'FAIL'}  {label}")
+            table.add_row(Text("PASS" if passed else "FAIL", style="green" if passed else "yellow"), label)
+        console.print(table)
         total += Fraction(earned, len(results)) * DOMAIN_WEIGHTS[CATALOG[problem_id].domain]
     if attempt["mode"] == "exam":
         if attempt["outcome"] == "submitted":
@@ -135,8 +180,13 @@ def show_attempt(attempt):
 @app.command("list")
 def list_problems():
     """영어 실습 문제의 ID와 CKA 영역을 표시합니다."""
+    table = Table(title="CKA 실습", title_justify="left", box=box.SIMPLE)
+    table.add_column("문제 ID", style="bold cyan", no_wrap=True)
+    table.add_column("영역")
     for problem in CATALOG.values():
-        typer.echo(f"{problem.id:<20} {problem.domain}")
+        table.add_row(problem.id, problem.domain)
+    console.print(table)
+    console.print(Markdown("학습 자료는 `kube-trainer learn 문제-ID`로 열 수 있습니다."))
 
 
 @app.command()
@@ -146,8 +196,29 @@ def learn(problem_id: str):
     with Store().access() as state:
         if state["session"] and state["session"]["mode"] == "exam":
             raise TrainerError("모의시험 세션을 종료한 후 학습 모드를 사용할 수 있습니다.")
-        problem = problem_for(problem_id)
-        typer.echo(problem.concept)
+    problem = problem_for(problem_id)
+    console.rule(Text(problem.id, style="bold cyan"))
+    console.print(Text(problem.concept))
+    console.print(Markdown(LESSONS[problem.id]))
+    console.print(Markdown(f"실습 시작은 `kube-trainer practice {problem.id}`"))
+
+
+@app.command()
+@report_errors
+def hint(problem_id: str | None = typer.Argument(None), level: int = typer.Option(1, min=1, max=3)):
+    """AI 연결 없이 정적 힌트를 읽습니다. 문제 ID를 생략하면 현재 연습을 사용합니다."""
+    with Store().access() as state:
+        if state["session"] and state["session"]["mode"] == "exam":
+            raise TrainerError("모의시험 세션을 종료한 후 힌트를 사용할 수 있습니다.")
+        if problem_id is None:
+            session = session_for(state, mode="practice", active=True)
+            problem_id = next(iter(session["labs"]))
+    problem = problem_for(problem_id)
+    stage = ("개념 확인", "진단 방향", "점검 대상")[level - 1]
+    console.print(Panel(Text(problem.hints[level - 1]), title=f"{problem.id} · 힌트 {level}/3 · {stage}",
+                        title_align="left", border_style="yellow"))
+    if level < 3:
+        console.print(f"다음 단계  kube-trainer hint {problem.id} --level {level + 1}", soft_wrap=True)
 
 
 @app.command()
@@ -295,6 +366,11 @@ def progress():
     """CKA 영역별 채점 횟수와 가장 높은 문제 점수를 표시합니다."""
     with Store().access() as state:
         history = state["history"]
+    table = Table(title="영역별 학습 진도", title_justify="left", box=box.SIMPLE)
+    table.add_column("영역")
+    table.add_column("CKA 비중", justify="right")
+    table.add_column("채점 횟수", justify="right")
+    table.add_column("최고 점수")
     for domain, weight in DOMAIN_WEIGHTS.items():
         scores = [
             Fraction(sum(checks.values()), len(checks))
@@ -302,7 +378,8 @@ def progress():
             if CATALOG[pid].domain == domain
         ]
         best = f"{float(max(scores)):.0%}" if scores else "미채점"
-        typer.echo(f"{domain:<16} {weight:>2}% · {len(scores)}회 · 최고 {best}")
+        table.add_row(domain, f"{weight}%", f"{len(scores)}회", f"최고 {best}" if scores else best)
+    console.print(table)
 
 
 @app.command()
