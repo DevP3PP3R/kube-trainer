@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kube-trainer"
+version = "0.1.0"
+description = "Local, hands-on CKA practice for a dedicated kubeadm cluster"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "kubernetes>=37.0.3,<38",
+    "mcp>=1.20,<2",
+    "PyYAML>=6.0.3,<7",
+    "typer>=0.16,<1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+kube-trainer = "kube_trainer.cli:main"
+kube-trainer-mcp = "kube_trainer.mcp_server:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: test against the dedicated kube-trainer cluster"]
