@@ -27,3 +27,6 @@ kube-trainer-mcp = "kube_trainer.mcp_server:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["live: test against the dedicated kube-trainer cluster"]
+
+[tool.setuptools.packages.find]
+include = ["kube_trainer*"]

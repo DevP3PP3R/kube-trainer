@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exam-web
+  namespace: paper
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: exam-web
+  template:
+    metadata:
+      labels:
+        app: exam-web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.28
+          ports:
+            - containerPort: 80

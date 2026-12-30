@@ -13,3 +13,5 @@ dist/
 *.key
 *.kubeconfig
 .kubeconfig*
+web/node_modules/
+web/.venv/
