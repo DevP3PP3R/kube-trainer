@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from .coach import coach, summary
 from .grade import QUIZ, grade, inspect
 from .lab import LABS, NS, ROOT, Lab, LabError, prerequisite
 
@@ -27,6 +28,7 @@ TOKEN=secrets.token_urlsafe(32)
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lab=Lab()
 lock=threading.Lock()
+last_check={}
 status=dict(ready=False,busy=False,message=prerequisite() or '전용 클러스터를 준비하세요.')
 
 
@@ -123,7 +125,21 @@ def check(data:Submission):
     if data.step in QUIZ:
         return grade(lab,data.step,data.answer)
     with active():
-        return grade(lab,data.step)
+        value=grade(lab,data.step)
+        last_check[data.step]=summary(data.step,value)
+        return {**value,'snapshot':last_check[data.step]}
+
+
+class RequestHint(Submission):
+    snapshot:str=Field(max_length=2500)
+
+
+@app.post('/api/coach')
+def tutor(data:RequestHint):
+    snapshot=last_check.get(data.step)
+    if not snapshot or data.snapshot!=snapshot:
+        raise LabError('최근 검사 결과가 바뀌었어요. 다시 확인하세요.')
+    return {'hint':coach(snapshot)}
 
 
 @app.post('/api/reset')
@@ -131,6 +147,7 @@ def reset(data:Submission):
     if not LABS.get(data.step):
         raise LabError('초기화할 공간이 없어요.')
     with active():
+        last_check.clear()
         lab.reset(data.step)
     return {'ok':True}
 
@@ -246,7 +263,10 @@ async def terminal(ws:WebSocket):
 if __name__=='__main__':
     url=ORIGIN+'/#'+TOKEN
     print('Kube Trainer · 이 창을 유지하세요. 종료는 Ctrl+C\n'+url,flush=True)
-    @app.on_event('startup')
-    async def launch():
-        threading.Timer(0.6,webbrowser.open,args=[url]).start()
-    uvicorn.run(app,host='127.0.0.1',port=8765,proxy_headers=False,access_log=False,ws_max_size=300000)
+    class ClassroomServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets)
+            if self.started:
+                threading.Timer(0.3,webbrowser.open,args=[url]).start()
+    ClassroomServer(uvicorn.Config(app,host='127.0.0.1',port=8765,proxy_headers=False,
+                                    access_log=False,ws_max_size=300000)).run()

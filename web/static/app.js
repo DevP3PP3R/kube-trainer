@@ -9,6 +9,7 @@ const token = location.hash.slice(1) || sessionStorage.getItem('kt.key');
 if (token) sessionStorage.setItem('kt.key', token);
 history.replaceState(null, '', '/');
 let info, course, current, busy=false, tab='shell', term, fit, socket;
+let snapshot='';
 const historyKey='kt.v02.records';
 const records=JSON.parse(localStorage.getItem(historyKey)||'{}');
 const record=()=>records[current.id] ||= {tries:0,hints:0};
@@ -40,7 +41,7 @@ function failed(e){
 async function task(label,action){
   if(busy) return;
   busy=true; report(label);
-  const controls=all('#check,#reset,#save,#reload,#newfile,#files,#refresh,#ns,#next,#prev,#menu,#hint');
+  const controls=all('#coach,#check,#reset,#save,#reload,#newfile,#files,#refresh,#ns,#next,#prev,#menu,#hint');
   controls.forEach(el=>el.disabled=true);
   try{await action()}catch(e){failed(e)}
   finally{
@@ -67,11 +68,15 @@ const hints={
 };
 function lesson(item){
   if(!item||busy)return;
-  current=item;localStorage.setItem('kt.last',item.id);
+  snapshot='';$('coach').hidden=true;current=item;localStorage.setItem('kt.last',item.id);
   $('heading').textContent=item.title;
   $('part').textContent='LESSON '+item.id.padStart(2,'0')+'  /  '+item.short;
   const article=document.querySelector('article');
   article.innerHTML=item.html; // Only trusted, bundled lesson HTML.
+  if(['5','6','7D','7E'].includes(item.id)){
+    const tip=text('p','이 수업부터 시작하나요? 실습 초기화로 이전 단계의 환경을 준비할 수 있어요. 이어서 진행 중이면 그대로 두세요.','tip');
+    article.prepend(tip);
+  }
   article.querySelectorAll('pre.sh, pre.yaml').forEach(pre=>{
     const code=pre.textContent;
     const b=text('button','복사','copy');
@@ -130,19 +135,27 @@ $('check').onclick=()=>task('실제 상태 확인 중…',async()=>{
     $('quiz').scrollIntoView({block:'nearest'});report('확인 질문에서 답을 하나 골라 주세요.');return;
   }
   const value=await api('check',{step:current.id,answer:answer?+answer.value:null});
+  snapshot=value.snapshot||'';$('coach').hidden=!snapshot;
   const r=record();r.tries++;
-  if(value.passed&&!r.done){r.done=Date.now();r.help=r.hints>0}
+  if(value.passed&&!r.done){r.done=Date.now();r.help=r.hints>0||!!r.ai}
   persist();
   report(value.note||(value.passed?'완료했어요. 다음 수업으로 넘어가세요.':'아래에서 아직 충족하지 못한 조건을 확인하세요.'),value.passed?'good':'warn');
   for(const c of value.checks)$('result').append(text('div',(c.ok?'✓  ':'○  ')+c.label,c.ok?'good':'warn'));
 });
+$('coach').onclick=()=>{
+  if(!snapshot||!confirm('마지막 검사 요약을 로그인한 Codex CLI로 보낼까요? 계정 사용량이 차감될 수 있어요.\n\n'+snapshot))return;
+  task('지난 검사 결과를 바탕으로 힌트를 작성 중…',async()=>{
+    const response=await api('coach',{step:current.id,snapshot});
+    record().ai=true;persist();report('AI 힌트 · 검사 시점 기준\n'+response.hint);
+  });
+};
 $('reset').onclick=()=>{
   const spaces=info.labs[current.id];
   if(!confirm(spaces.join(', ')+' 안의 모든 리소스를 지우고 이번 수업의 시작 상태를 만들까요? '+
       (spaces.includes('paper')?'pod.yaml, deployment.yaml, service.yaml도 덮어써요. ':'')+
       '진도는 유지돼요.'))return;
   task('실습 공간을 다시 만드는 중…',async()=>{
-    await api('reset',{step:current.id});report('초기화 완료. 터미널에서 cd ~ 로 홈에 돌아오세요.','good');
+    await api('reset',{step:current.id});snapshot='';$('coach').hidden=true;report('초기화 완료. 터미널에서 cd ~ 로 홈에 돌아오세요.','good');
     if(tab==='overview')await draw();
     if(tab==='editor'&&!dirty)await files();
   });
@@ -180,9 +193,19 @@ for(const [id,by] of [['smaller',-1],['larger',1]])$(id).onclick=()=>{
   if(term){term.options.fontSize=Math.min(24,Math.max(11,term.options.fontSize+by));fitTerminal()}
 };
 let dirty=false,path='',previous=null;
+function lines(){
+  const source=$('source'),rows=source.value.split('\n');
+  $('gutter').textContent=rows.map((_,i)=>i+1).join('\n');
+  $('gutter').scrollTop=source.scrollTop;
+  const row=source.value.slice(0,source.selectionStart).split('\n').length;
+  const indent=rows[row-1].match(/^[ \t]*/)[0];
+  $('indent').textContent=row+'행 · '+(indent.includes('\t')?'탭을 공백으로 바꾸세요.':'앞 공백 '+indent.length+'칸  '+('·'.repeat(Math.min(indent.length,32))));
+}
+$('source').onscroll=()=>{$('gutter').scrollTop=$('source').scrollTop};
+$('source').onkeyup=$('source').onclick=lines;
 function opened(name,body,old){
   path=name;previous=old;dirty=false;
-  $('files').value=name;$('source').value=body;
+  $('files').value=name;$('source').value=body;$('source').setSelectionRange(0,0);lines();
   $('filemsg').textContent='~/'+name+' · 적용은 터미널에서 직접 하세요.';
 }
 async function openFile(name){
@@ -209,7 +232,7 @@ $('newfile').onclick=()=>{
   if([...$('files').options].some(o=>o.value===name)){report('목록에서 기존 파일을 열어 주세요.','warn');return}
   $('files').add(new Option(name,name));opened(name,'',null);dirty=true;$('source').focus();
 };
-$('source').oninput=()=>{dirty=true;$('filemsg').textContent='~/'+path+' · 변경 사항을 저장하세요.'};
+$('source').oninput=()=>{lines();dirty=true;$('filemsg').textContent='~/'+path+' · 변경 사항을 저장하세요.'};
 $('source').onkeydown=e=>{
   if(e.key==='Tab'&&!e.shiftKey){
     e.preventDefault();e.target.setRangeText('  ',e.target.selectionStart,e.target.selectionEnd,'end');e.target.oninput();

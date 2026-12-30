@@ -30,8 +30,8 @@
     </div>
     <div id="editor" class="panel" hidden>
       <div class="tools"><select id="files" aria-label="파일 선택"></select><button id="reload">다시 열기</button><button id="newfile">새 파일</button><button id="save">저장</button></div>
-      <textarea id="source" aria-label="YAML 파일 내용" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-      <small id="filemsg">터미널의 홈 폴더와 공유해요. 적용은 터미널에서 직접 하세요.</small>
+      <div id="code"><pre id="gutter" aria-hidden="true"></pre><textarea id="source" aria-label="YAML 파일 내용" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>
+      <small id="indent"></small><small id="filemsg">터미널의 홈 폴더와 공유해요. 적용은 터미널에서 직접 하세요.</small>
     </div>
     <div id="overview" class="panel" hidden>
       <div class="tools"><select id="ns" aria-label="네임스페이스"></select><button id="refresh">새로고침</button></div><div id="graph"></div>
@@ -46,7 +46,7 @@
     </div>
     <section id="report">
       <div id="result" role="status" tabindex="0">첫 번째 명령을 실행하고 결과를 확인해 보세요.</div>
-      <div class="actions"><button id="reset">실습 초기화</button><button id="check">결과 확인 ↵</button></div>
+      <div class="actions"><button id="reset">실습 초기화</button><button id="coach" hidden>AI 힌트</button><button id="check">결과 확인 ↵</button></div>
     </section>
   </section>
 </main>

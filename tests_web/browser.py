@@ -10,7 +10,7 @@ from web import server
 
 def exercise_browser(lab):
     server.lab=lab
-    server.status.update(ready=True)
+    server.status.update(ready=False,message='전용 클러스터를 준비하세요.')
     runner=uvicorn.Server(uvicorn.Config(server.app,host='127.0.0.1',port=8765,
                                         proxy_headers=False,access_log=False))
     thread=threading.Thread(target=runner.run,daemon=True)
@@ -28,6 +28,7 @@ def exercise_browser(lab):
             page.on('pageerror',lambda err:errors.append(str(err)))
             page.goto(server.ORIGIN+'/#'+server.TOKEN)
             expect(page.locator('#heading')).to_contain_text('입력할 곳')
+            page.locator('#prepare').click()
             expect(page.locator('#connection')).to_contain_text('Linux',timeout=20000)
             page.locator('.xterm-screen').click()
             page.keyboard.type('pwd')

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-os.environ['KIND_EXPERIMENTAL_PROVIDER']='docker'
+
 
 
 ROOT = Path(__file__).resolve().parent
@@ -27,7 +27,8 @@ class LabError(RuntimeError):
 
 def run(args, data=None, timeout=25):
     try:
-        p = subprocess.run(args, input=data, capture_output=True, text=True, timeout=timeout)
+        env = dict(os.environ, KIND_EXPERIMENTAL_PROVIDER='docker') if args[0]=='kind' else None
+        p = subprocess.run(args, input=data, capture_output=True, text=True, timeout=timeout, env=env)
     except FileNotFoundError as err:
         raise LabError(f"{args[0]} 설치를 확인하세요.") from err
     except subprocess.TimeoutExpired as err:
@@ -96,7 +97,7 @@ class Lab:
     def guard(self):
         if not self.state.get('uid') or not self.config.exists():
             raise LabError('먼저 전용 실습 환경을 준비하세요.')
-        current = self.read('namespace','kube-system')['metadata']['uid']
+        current = self.read('namespace','kube-system').get('metadata',{}).get('uid')
         if current != self.state['uid']:
             raise LabError('전용 클러스터 식별자가 다릅니다. 작업을 중단했어요.')
 
@@ -133,8 +134,11 @@ class Lab:
         report('터미널과 실습 네임스페이스 확인 중')
         self.k('wait','--for=condition=Ready','pod/terminal','-n',SHELL,'--timeout=100s',timeout=120)
         for ns in NS:
-            if not self.read('namespace',ns):
+            existing=self.read('namespace',ns)
+            if not existing:
                 self.seed(ns)
+            elif existing['metadata'].get('labels',{}).get('kt-web-owner')!=self.name:
+                raise LabError(ns+'의 소유 기록이 달라 실습 준비를 멈췄어요.')
         for f in FILES:
             self.file(f, (ROOT/'materials'/f).read_text(), exclusive=True)
         self.state['ready']=True

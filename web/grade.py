@@ -76,7 +76,10 @@ def grade(lab,step,answer=None):
             if ok and count:
                 ok=doc['spec']['replicas']==count and image(doc['spec']['template'])
             if ok and port:
-                ok=any(p['port']==port and p.get('targetPort')==80 for p in doc['spec']['ports'])
+                service=lab.read('service',name,ns).get('spec',{})
+                ok=(doc['spec'].get('type')=='ClusterIP'
+                    and doc['spec'].get('selector')==service.get('selector')
+                    and any(p['port']==port and p.get('targetPort')==80 for p in doc['spec']['ports']))
         except (LabError,ValueError,KeyError,TypeError):
             ok=False
         check(ok,f'{path} · {kind} {name} 서버 미리 검사와 목표 값 확인')

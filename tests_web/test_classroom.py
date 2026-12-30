@@ -66,3 +66,25 @@ class Classroom(unittest.TestCase):
             r=self.client.post('/api/file',json={'path':'a.yaml','previous':'old','body':'new'},headers=self.headers)
             self.assertEqual(r.status_code,409)
             f.assert_called_once_with('a.yaml')
+
+    def test_tutor_requires_recent_snapshot(self):
+        with patch.object(server,'coach') as tutor, patch.dict(server.last_check,{'6':'current'},clear=True):
+            r=self.client.post('/api/coach',json={'step':'6','snapshot':'invented'},headers=self.headers)
+            self.assertEqual(r.status_code,409)
+            tutor.assert_not_called()
+            tutor.return_value='hint'
+            r=self.client.post('/api/coach',json={'step':'6','snapshot':'current'},headers=self.headers)
+            self.assertEqual(r.json(),{'hint':'hint'})
+            tutor.assert_called_once_with('current')
+
+    def test_tutor_omits_client_output_and_secrets(self):
+        from web.coach import summary,coach
+        value=summary('6',dict(passed=False,note='',checks=[dict(ok=False,label='client → music · HTTP private-output')]))
+        self.assertNotIn('private-output',value)
+        def fake(args,**options):
+            self.assertNotIn('OPENAI_API_KEY',options['env'])
+            self.assertIn('read-only',args)
+            self.assertIn(value,options['input'])
+            Path(args[args.index('-o')+1]).write_text('관찰 질문')
+        with patch.dict('os.environ',{'OPENAI_API_KEY':'do-not-pass'}),patch('web.coach.subprocess.run',side_effect=fake):
+            self.assertEqual(coach(value),'관찰 질문')
