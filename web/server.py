@@ -8,6 +8,7 @@ import pty
 import secrets
 import struct
 import subprocess
+import sys
 import termios
 import threading
 import webbrowser
@@ -260,14 +261,32 @@ async def terminal(ws:WebSocket):
                 await asyncio.to_thread(proc.wait)
 
 
+def open_classroom(url):
+    """Browser launch is optional. macOS Launch Services needs no AppleScript."""
+    if os.environ.get('KT_NO_BROWSER') == '1':
+        return
+    try:
+        if sys.platform == 'darwin':
+            subprocess.run(['/usr/bin/open', url], check=True, timeout=8,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        if webbrowser.open(url):
+            return
+    except (OSError, subprocess.SubprocessError, webbrowser.Error):
+        pass
+    print('브라우저를 자동으로 열지 못했어요. 위의 접속 주소 전체를 브라우저에 붙여 넣으세요.', flush=True)
+
+
 if __name__=='__main__':
-    url=ORIGIN+'/#'+TOKEN
-    print('Kube Trainer · 이 창을 유지하세요. 종료는 Ctrl+C\n'+url,flush=True)
     class ClassroomServer(uvicorn.Server):
         async def startup(self, sockets=None):
             await super().startup(sockets)
             if self.started:
-                threading.Timer(0.3,webbrowser.open,args=[url]).start()
+                url = ORIGIN + '/#' + TOKEN
+                print('\nKube Trainer 실행 중 · 이 창을 열어 두세요. 종료는 Ctrl+C'
+                      '\n브라우저가 열리지 않으면 아래 주소 전체를 복사해 직접 여세요.'
+                      '\n접속 키가 포함되어 있으니 공유하지 마세요.\n' + url + '\n', flush=True)
+                threading.Thread(target=open_classroom, args=(url,), daemon=True).start()
     config=uvicorn.Config(app,host='127.0.0.1',port=8765,proxy_headers=False,
                           access_log=False,ws_max_size=300000)
     try:

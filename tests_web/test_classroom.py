@@ -96,3 +96,34 @@ class Classroom(unittest.TestCase):
         mixed=empty+[{'endpoints':[{'targetRef':{'uid':'pod1'},'conditions':{'ready':True}},
                                   {'targetRef':{'uid':'pod2'},'conditions':{'ready':False}}]}]
         self.assertEqual(ready_targets(mixed),{'pod1'})
+
+
+class BrowserLaunch(unittest.TestCase):
+    url = 'http://127.0.0.1:8765/#test-key'
+
+    @patch.dict('os.environ', {'KT_NO_BROWSER': '0'})
+    @patch('web.server.sys.platform', 'darwin')
+    @patch('web.server.webbrowser.open')
+    @patch('web.server.subprocess.run')
+    def test_mac_uses_open_without_applescript(self, run, browser):
+        server.open_classroom(self.url)
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/open', self.url])
+        browser.assert_not_called()
+
+    @patch.dict('os.environ', {'KT_NO_BROWSER': '0'})
+    @patch('web.server.sys.platform', 'darwin')
+    @patch('web.server.webbrowser.open')
+    @patch('web.server.subprocess.run', side_effect=OSError('unavailable'))
+    @patch('builtins.print')
+    def test_failed_open_explains_manual_access(self, output, run, browser):
+        server.open_classroom(self.url)
+        self.assertIn('접속 주소', output.call_args.args[0])
+        browser.assert_not_called()
+
+    @patch.dict('os.environ', {'KT_NO_BROWSER': '1'})
+    @patch('web.server.webbrowser.open')
+    @patch('web.server.subprocess.run')
+    def test_manual_mode_does_not_spawn(self, run, browser):
+        server.open_classroom(self.url)
+        run.assert_not_called()
+        browser.assert_not_called()
