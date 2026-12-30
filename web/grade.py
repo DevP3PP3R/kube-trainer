@@ -31,6 +31,13 @@ def objects(lab, kind, ns, *opts):
     return json.loads(lab.k('get',kind,'-n',ns,*opts,'-o','json'))['items']
 
 
+def ready_targets(slices):
+    # EndpointSlice may contain "endpoints": null while there is no match.
+    return {(endpoint.get('targetRef') or {}).get('uid')
+            for group in slices for endpoint in (group.get('endpoints') or [])
+            if (endpoint.get('conditions') or {}).get('ready') is True}
+
+
 def inspect(lab, ns):
     return {'nodes':[n['metadata']['name'] for n in objects(lab,'nodes',ns)],
             'pods':[dict(name=p['metadata']['name'],node=p['spec'].get('nodeName','배치 대기'),
@@ -129,8 +136,7 @@ def grade(lab,step,answer=None):
             return
         pods=owned(ns,d)
         links=objects(lab,'endpointslices',ns,'-l','kubernetes.io/service-name='+svc)
-        targets={e.get('targetRef',{}).get('uid') for sl in links for e in sl.get('endpoints',[])
-                 if e.get('conditions',{}).get('ready') is True}
+        targets=ready_targets(links)
         valid=(len(pods)==count and {uid(p) for p in pods}==targets and s.get('selector')
                and all(s['selector'].items()<=p['metadata'].get('labels',{}).items() for p in pods))
         check(valid,f'{svc} · 준비된 {app} Pod {count}개와 연결')

@@ -88,3 +88,11 @@ class Classroom(unittest.TestCase):
             Path(args[args.index('-o')+1]).write_text('관찰 질문')
         with patch.dict('os.environ',{'OPENAI_API_KEY':'do-not-pass'}),patch('web.coach.subprocess.run',side_effect=fake):
             self.assertEqual(coach(value),'관찰 질문')
+
+    def test_service_with_zero_endpoints(self):
+        from web.grade import ready_targets
+        empty=[{'endpoints':None},{'endpoints':[]},{}]
+        self.assertEqual(ready_targets(empty),set())
+        mixed=empty+[{'endpoints':[{'targetRef':{'uid':'pod1'},'conditions':{'ready':True}},
+                                  {'targetRef':{'uid':'pod2'},'conditions':{'ready':False}}]}]
+        self.assertEqual(ready_targets(mixed),{'pod1'})
