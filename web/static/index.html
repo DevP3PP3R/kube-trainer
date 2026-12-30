@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kube Trainer · 실습실</title>
+<link rel="stylesheet" href="/assets/xterm.css"><link rel="stylesheet" href="/assets/style.css">
+<script defer src="/assets/xterm.js"></script><script defer src="/assets/fit.js"></script><script defer src="/assets/app.js"></script>
+</head>
+<body>
+<header>
+  <button id="menu" aria-label="수업 목록 열기" title="수업 목록">☰</button>
+  <div class="brand"><svg viewBox="0 0 36 36" width="32" aria-hidden="true"><path fill="#116d59" d="M18 0 34 9v18l-16 9L2 27V9Z"/><path fill="none" stroke="#fff" stroke-width="3" d="M11 10v16m14-16-9 8 9 8"/></svg>Kube Trainer</div>
+  <span id="count"></span><progress id="progress" max="14" value="0"></progress>
+  <button id="health"><i></i><span>연결 확인 중</span></button>
+</header>
+<main>
+  <section id="course">
+    <div id="reading" tabindex="0"><div id="part"></div><h1 id="heading">수업 불러오는 중…</h1>
+      <article></article><fieldset id="quiz" hidden></fieldset>
+      <p id="record"></p>
+    </div>
+    <footer><button id="prev">← 이전</button><button id="hint">힌트</button><button id="next">다음 수업 →</button></footer>
+  </section>
+  <div id="handle" role="separator" aria-label="수업 너비 조절" aria-orientation="vertical" tabindex="0"></div>
+  <section id="lab">
+    <nav><button data-tab="shell" class="on">터미널</button><button data-tab="editor">YAML 편집기</button><button data-tab="overview">클러스터</button><small id="space"></small></nav>
+    <div id="shell" class="panel">
+      <div id="term"></div>
+      <div class="tools"><span id="connection">연결 대기</span><button id="smaller" aria-label="글자 작게">A−</button><button id="larger" aria-label="글자 크게">A+</button><button id="retry">재연결</button></div>
+    </div>
+    <div id="editor" class="panel" hidden>
+      <div class="tools"><select id="files" aria-label="파일 선택"></select><button id="reload">다시 열기</button><button id="newfile">새 파일</button><button id="save">저장</button></div>
+      <textarea id="source" aria-label="YAML 파일 내용" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <small id="filemsg">터미널의 홈 폴더와 공유해요. 적용은 터미널에서 직접 하세요.</small>
+    </div>
+    <div id="overview" class="panel" hidden>
+      <div class="tools"><select id="ns" aria-label="네임스페이스"></select><button id="refresh">새로고침</button></div><div id="graph"></div>
+    </div>
+    <div id="setup">
+      <div class="eyebrow">LOCAL LAB &nbsp; / &nbsp; 01</div>
+      <h2>나만의 실습실 열기</h2>
+      <p>이 컴퓨터의 Docker에 수업 전용 kind 클러스터를 만들어요. 기존 클러스터 설정은 유지해요.</p>
+      <p>처음에는 이미지 다운로드에 몇 분이 걸려요. 기다리는 동안 왼쪽에서 수업을 읽어 보세요.</p>
+      <p id="message" role="status"></p><button id="prepare">실습 환경 준비</button>
+      <details><summary>준비물과 종료 방법</summary><p>Docker Desktop을 실행하고 kind와 kubectl을 설치하세요. 터미널에서 Ctrl+C로 웹을 닫아도 실습실은 유지돼요. 전체 삭제는 README를 확인하세요.</p></details>
+    </div>
+    <section id="report">
+      <div id="result" role="status" tabindex="0">첫 번째 명령을 실행하고 결과를 확인해 보세요.</div>
+      <div class="actions"><button id="reset">실습 초기화</button><button id="check">결과 확인 ↵</button></div>
+    </section>
+  </section>
+</main>
+<dialog id="drawer"><div class="tools"><strong>입문 과정</strong><button id="close">닫기 ×</button></div><div id="list"></div></dialog>
+</body></html>

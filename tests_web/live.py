@@ -1,4 +1,5 @@
 """Opt-in disposable kind smoke test · python -m tests_web.live"""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep, monotonic
@@ -23,6 +24,9 @@ def exercise(lab):
 
     lab.setup(lambda msg:print(msg,flush=True))
     assert 'deployment.yaml' in lab.files()
+    if os.getenv('KT_TEST_BROWSER')=='1':
+        from tests_web.browser import exercise_browser
+        exercise_browser(lab)
     print(student('get','nodes','-o','wide'))
     student('run','solo','--image=nginx:1.28','-n','practice')
     expect('3',True)
