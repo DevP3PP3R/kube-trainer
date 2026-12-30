@@ -35,6 +35,8 @@ def run(args, data=None, timeout=25):
     if p.returncode:
         # Do not return arbitrary terminal output, a kubeconfig or local paths to the browser.
         msg = p.stderr.lower()
+        if os.getenv("KT_TEST_TRACE")=="1":
+            print("Lab command:",args[0],p.stderr[-1200:],flush=True)
         for text, hint in [('cannot connect to the docker','Docker Desktop을 실행하세요.'),
                            ('already exists','같은 이름의 환경이 있어 중단했습니다.'),
                            ('connection refused','클러스터 연결을 확인하세요.'),
@@ -226,7 +228,7 @@ class Lab:
         return self.cmd('exec','-it' if interactive else '-i','-n',SHELL,'terminal','--',*args)
 
     def file(self,path,body=None,exclusive=False):
-        if not re.fullmatch(r'(?:yaml-lab/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,60}\.ya?ml',path):
+        if not re.fullmatch(r'(?:yaml-lab/)?[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,60}\.ya?ml',path):
             raise LabError('작업 폴더 또는 yaml-lab 안의 YAML 파일만 열 수 있어요.')
         if body is None:
             return run(self.term('head','-c','65537',path),data='')
@@ -242,4 +244,4 @@ class Lab:
     def files(self):
         names=run(self.term('find','.','-maxdepth','2','-type','f'),data='')
         return sorted(x[2:] for x in names.splitlines() if re.fullmatch(
-            r'\./(?:yaml-lab/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,60}\.ya?ml',x))
+            r'\./(?:yaml-lab/)?[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,60}\.ya?ml',x))

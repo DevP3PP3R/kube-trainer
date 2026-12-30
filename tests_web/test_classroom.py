@@ -1,0 +1,68 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from web import server
+from web.grade import grade, QUIZ
+from web.lab import ROOT, LABS, Lab, LabError
+
+
+class Classroom(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.lab=Lab(Path(tmp.name))
+        self.client=TestClient(server.app,base_url=server.ORIGIN)
+        self.addCleanup(self.client.close)
+        self.headers={'X-KT':server.TOKEN}
+
+    def test_auth(self):
+        self.assertEqual(self.client.get('/api/status').status_code,403)
+        self.assertEqual(self.client.get('/api/status',headers=self.headers).status_code,200)
+        for key,value in [('Host','other.example'),('Origin','https://other.example')]:
+            self.assertEqual(self.client.post('/api/setup',headers={**self.headers,key:value}).status_code,403)
+
+    def test_paths(self):
+        for path in ('../lab.yaml','/tmp/a.yaml','-o.yaml','x.yml;id','a.txt','yaml-lab/../a.yaml'):
+            with self.assertRaises(LabError):
+                self.lab.file(path)
+        self.assertEqual(self.client.get('/assets/server.py').status_code,404)
+
+    def test_content(self):
+        items=json.loads((ROOT/'static/lessons.json').read_text())
+        self.assertEqual([i['id'] for i in items],list(LABS))
+        self.assertIn('kubectl diff',items[10]['html'])
+        self.assertIn('dock-internal',items[-1]['html'])
+
+    def test_quiz(self):
+        for step,(_,answers,key) in QUIZ.items():
+            for i in range(len(answers)):
+                data=self.client.post('/api/check',json={'step':step,'answer':i},headers=self.headers).json()
+                self.assertEqual(data['passed'],i==key)
+        self.assertEqual(self.client.post('/api/check',json={'step':'3'},headers=self.headers).status_code,409)
+
+    def test_guard(self):
+        self.lab.state['uid']='original'
+        self.lab.config.touch()
+        with patch.object(self.lab,'read',return_value={'metadata':{'uid':'different'}}), \
+             patch.object(self.lab,'k') as k, self.assertRaises(LabError):
+            self.lab.reset('3')
+        k.assert_not_called()
+
+    def test_solo_requires_observation(self):
+        pod={'metadata':{'uid':'solo'},'spec':{'containers':[{'image':'nginx:1.28'}]},
+             'status':{'conditions':[{'type':'Ready','status':'True'}]}}
+        with patch.object(self.lab,'guard'),patch.object(self.lab,'read',side_effect=[{},pod,pod,{}]):
+            self.assertFalse(grade(self.lab,'3')['passed'])
+            self.assertTrue(grade(self.lab,'3')['note'])
+            self.assertFalse(grade(self.lab,'3')['passed'])
+            self.assertTrue(grade(self.lab,'3')['passed'])
+
+    def test_save_conflict(self):
+        with patch.dict(server.status,ready=True),patch.object(server.lab,'guard'), \
+             patch.object(server.lab,'files',return_value=['a.yaml']),patch.object(server.lab,'file',return_value='other') as f:
+            r=self.client.post('/api/file',json={'path':'a.yaml','previous':'old','body':'new'},headers=self.headers)
+            self.assertEqual(r.status_code,409)
+            f.assert_called_once_with('a.yaml')

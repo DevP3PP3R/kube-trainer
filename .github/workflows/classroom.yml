@@ -20,4 +20,4 @@ jobs:
       - run: npm install --prefix web --ignore-scripts --no-audit --no-fund
       - run: python -m unittest discover tests_web
       - run: kind version && kubectl version --client && docker version
-      - run: python -m tests_web.live
+      - run: KT_TEST_TRACE=1 python -m tests_web.live
