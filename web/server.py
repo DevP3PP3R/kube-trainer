@@ -268,5 +268,9 @@ if __name__=='__main__':
             await super().startup(sockets)
             if self.started:
                 threading.Timer(0.3,webbrowser.open,args=[url]).start()
-    ClassroomServer(uvicorn.Config(app,host='127.0.0.1',port=8765,proxy_headers=False,
-                                    access_log=False,ws_max_size=300000)).run()
+    config=uvicorn.Config(app,host='127.0.0.1',port=8765,proxy_headers=False,
+                          access_log=False,ws_max_size=300000)
+    try:
+        ClassroomServer(config).run()
+    except KeyboardInterrupt:
+        pass
