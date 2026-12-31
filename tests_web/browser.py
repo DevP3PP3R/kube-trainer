@@ -83,6 +83,11 @@ def exercise_terminal_layout(page):
     page.wait_for_function('(old) => term.cols!==old',arg=previous)
     _, cols=verify_terminal_size(page)
     verify_long_input(page,cols*2+7)
+    prior=page.evaluate('() => [term.rows,term.cols]')
+    page.set_viewport_size({'width':1440,'height':900})
+    page.wait_for_function('(old) => term.rows!==old[0] && term.cols!==old[1]',arg=prior)
+    verify_terminal_size(page)
+    print('Terminal geometry, near-edge and multi-line input, remote PTY resize passed',flush=True)
 
     # Exercise a real intermediate result after enough output to fill the screen.
     page.locator('#menu').click()
@@ -109,6 +114,9 @@ def exercise_terminal_layout(page):
     page.keyboard.type('kubectl delete pod solo -n practice')
     page.keyboard.press('Enter')
     expect(page.locator('.xterm-rows')).to_contain_text('deleted',timeout=20000)
+    # kubectl prints "deleted" before waiting for the Pod to disappear.
+    # Wait for the next prompt before checking the completed state.
+    page.wait_for_function("() => term.buffer.active.getLine(term.buffer.active.baseY+term.buffer.active.cursorY).translateToString(true).trimEnd()==='KT>'",timeout=90000)
     page.locator('#check').click()
     expect(page.locator('#result')).to_contain_text('완료했어요.',timeout=20000)
     # Return to the fresh state expected by the rest of the live suite.
@@ -156,6 +164,7 @@ def exercise_browser(lab):
             try:
                 exercise_terminal_layout(page)
             except Exception:
+                print('Result diagnostic:',page.locator('#result').inner_text(),flush=True)
                 print('Terminal diagnostic:',page.evaluate("""() => {
                     const b=term.buffer.active;
                     return {rows:term.rows,cols:term.cols,cursorX:b.cursorX,cursorY:b.cursorY,
