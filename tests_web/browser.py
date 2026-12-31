@@ -69,7 +69,7 @@ def exercise_terminal_layout(page):
     dims=verify_terminal_size(page)
     page.keyboard.type("PS1='KT> '")
     page.keyboard.press('Enter')
-    page.wait_for_function("() => term.buffer.active.getLine(term.buffer.active.baseY+term.buffer.active.cursorY).translateToString(true)==='KT>'")
+    page.wait_for_function("() => term.buffer.active.getLine(term.buffer.active.baseY+term.buffer.active.cursorY).translateToString(true).trimEnd()==='KT>'")
     verify_long_input(page,dims[1]-13)
     verify_long_input(page,dims[1]*2+7)
     # Force width changes in both directions, plus a font-size change.
@@ -153,7 +153,18 @@ def exercise_browser(lab):
             page.locator('#quiz input').first.check()
             page.locator('#check').click()
             expect(page.locator('#count')).to_contain_text('1 / 14')
-            exercise_terminal_layout(page)
+            try:
+                exercise_terminal_layout(page)
+            except Exception:
+                print('Terminal diagnostic:',page.evaluate("""() => {
+                    const b=term.buffer.active;
+                    return {rows:term.rows,cols:term.cols,cursorX:b.cursorX,cursorY:b.cursorY,
+                            lines:Array.from({length:term.rows},(_,i)=>{
+                                const l=b.getLine(b.baseY+i);
+                                return [l.isWrapped,l.translateToString(true)];
+                            })};
+                }"""),flush=True)
+                raise
             page.locator('[data-tab=editor]').click()
             expect(page.locator('#filemsg')).to_contain_text('deployment.yaml',timeout=15000)
             page.locator('#source').fill('# browser\n'+page.locator('#source').input_value())
