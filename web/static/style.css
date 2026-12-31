@@ -44,13 +44,16 @@ footer{padding:14px 22px;border-top:1px solid var(--line)}
 #next,#save{margin-left:auto}
 #next{color:var(--green);border-color:#c5dbd3}
 #handle{background:var(--line);cursor:col-resize}#handle:hover{background:#65b69d}
-#lab{position:relative;background:var(--night);color:#cbd7de}
+#lab{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;background:var(--night);color:#cbd7de}
 nav{border-bottom:1px solid #2a3a46;padding:0 13px;gap:4px;overflow-x:auto;white-space:nowrap;min-height:50px}
 nav button{padding:14px 12px;color:#9cadba;border-radius:0;border-bottom:2px solid transparent}
 nav button.on{color:var(--mint);border-color:var(--mint)}
 #space{margin-left:auto;font:12px monospace;color:#a3bacb}
-.panel{flex:1;overflow:hidden}
-#term{flex:1;overflow:hidden;padding:16px 8px 0 16px;min-height:0}
+.panel{grid-row:2;overflow:hidden}
+#shell{display:grid;grid-template-rows:minmax(0,1fr) auto}
+#terminal-frame{display:flex;overflow:hidden;min-width:0;min-height:0;padding:12px 8px 4px 12px}
+/* FitAddon measures the immediate parent. Keep padding outside that parent. */
+#term{flex:1;overflow:hidden;position:relative;min-width:0;min-height:0}
 .xterm{height:100%}
 .tools{font-size:13px;padding:9px 15px;gap:5px;flex-wrap:wrap}
 .tools button,.tools select{font-size:13px;padding:6px 10px;border:1px solid #405466}
@@ -66,9 +69,12 @@ nav button.on{color:var(--mint);border-color:var(--mint)}
 #prepare,#check{background:var(--mint);color:#10362a;padding:12px 22px;font-weight:750}
 #prepare:hover,#check:hover{background:#aff5d6}
 details{font-size:14px;margin-top:24px}summary{cursor:pointer}
-#report{padding:16px 21px;background:#192b39;border-top:1px solid #304554}
-#result{max-height:21vh;overflow:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
-.actions{justify-content:space-between;margin-top:12px}
+#report{grid-row:3;min-width:0;overflow:hidden;padding:12px 21px;background:#192b39;border-top:1px solid #304554}
+#result{height:clamp(3.5em,10vh,6.8em);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.actions{display:grid;grid-template-columns:1fr auto auto;margin-top:10px}
+#reset{justify-self:start}
+#coach{grid-column:2}
+#check{grid-column:3}
 #reset{color:#b1c4d0;border-color:#405466}
 .good{color:var(--mint)}.warn{color:#ffd69b}
 #graph{overflow:auto;padding:0 22px 22px}
@@ -86,7 +92,7 @@ header{height:54px;padding:0 9px;gap:4px}.brand{font-size:16px}.brand svg{width:
 #health{font-size:11px;padding:4px}main{display:flex;flex-direction:column;height:auto}
 #handle{display:none}#course{height:48dvh}#lab{height:75dvh;min-height:470px}
 #reading{padding:18px}footer{padding:6px 10px}nav button{font-size:13px;padding:13px 8px}
-#setup{padding:15px 24px}.eyebrow{margin-top:10px}#result{max-height:16vh}
+#setup{padding:15px 24px}.eyebrow{margin-top:10px}#result{height:3.5em}#report{padding:10px}#report button{padding:8px 10px}
 }
 
 #code{display:flex;flex:1;min-height:0;background:#0d1822}
@@ -96,6 +102,6 @@ header{height:54px;padding:0 9px;gap:4px}.brand{font-size:16px}.brand svg{width:
 #indent{font-size:12px;color:var(--mint);padding:8px 18px 0}
 #filemsg{overflow-wrap:anywhere;font-size:12px}
 .tip{font-size:14px;padding:10px 14px;border-radius:8px;background:#e7f3ec;color:#295f51}
-.actions{flex-wrap:wrap;gap:6px}
+.actions{gap:6px}
 #coach{margin-left:auto;color:#aad8ff;border-color:#405466}
 #coach:hover{background:#23394a}

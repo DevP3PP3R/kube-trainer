@@ -6,6 +6,7 @@ import json
 import os
 import pty
 import secrets
+import signal
 import struct
 import subprocess
 import sys
@@ -190,9 +191,16 @@ def write(data:Document):
         return {'ok':True}
 
 
-def resize(fd,rows,cols):
+def resize(fd,rows,cols,proc=None):
     fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',max(2,min(200,int(rows))),
                                                 max(8,min(500,int(cols))),0,0))
+    # kubectl runs in a detached session without a controlling terminal. ioctl
+    # changes the PTY dimensions, but it need not notify that process.
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.send_signal(signal.SIGWINCH)
+        except ProcessLookupError:
+            pass
 
 
 @app.websocket('/shell')
@@ -236,7 +244,7 @@ async def terminal(ws:WebSocket):
             while True:
                 msg=await ws.receive_json()
                 if msg.get('type')=='resize':
-                    resize(master,msg['rows'],msg['cols'])
+                    resize(master,msg['rows'],msg['cols'],proc)
                 elif isinstance(msg.get('input'),str):
                     buf=msg['input'].encode()
                     if len(buf)>65536:

@@ -8,6 +8,116 @@ from playwright.sync_api import sync_playwright, expect
 from web import server
 
 
+def assert_terminal_geometry(page):
+    page.wait_for_function("""() => {
+        const frame = document.querySelector('#terminal-frame').getBoundingClientRect();
+        const screen = document.querySelector('.xterm-screen').getBoundingClientRect();
+        const viewport = document.querySelector('.xterm-viewport').getBoundingClientRect();
+        const report = document.querySelector('#report').getBoundingClientRect();
+        return screen.width > 0 && screen.height > 0 &&
+            screen.right <= frame.right + 1 && screen.bottom <= frame.bottom + 1 &&
+            viewport.bottom <= frame.bottom + 1 && frame.bottom <= report.top;
+    }""")
+
+
+def verify_terminal_size(page):
+    """Check geometry in the remote PTY, not just in the browser."""
+    dims = page.evaluate('() => [term.rows, term.cols]')
+    page.locator('.xterm-screen').click()
+    page.keyboard.type('stty size')
+    page.keyboard.press('Enter')
+    page.wait_for_function("""(expected) => {
+        const buffer = term.buffer.active;
+        for(let i=buffer.baseY+buffer.cursorY-1;i>=Math.max(0,buffer.baseY);i--){
+            if(buffer.getLine(i).translateToString(true)===expected.join(' '))return true;
+        }
+        return false;
+    }""", arg=dims)
+    assert_terminal_geometry(page)
+    return dims
+
+
+def verify_long_input(page, length):
+    alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
+    value = (alphabet*((length+len(alphabet)-1)//len(alphabet)))[:length]
+    command = 'echo '+value
+    page.keyboard.type(command)
+    # Read all physical rows of Bash's logical input before Enter. This catches
+    # early CRs that visually overwrite part of a still-valid command.
+    page.wait_for_function("""(expected) => {
+        const b=term.buffer.active;
+        let end=b.baseY+b.cursorY, start=end;
+        while(start>0 && b.getLine(start).isWrapped)start--;
+        let actual='';
+        for(let i=start;i<=end;i++)actual+=b.getLine(i).translateToString(i===end);
+        return actual===expected;
+    }""", arg='KT> '+command, timeout=10000)
+    page.keyboard.press('Enter')
+    page.wait_for_function("""(expected) => {
+        const b=term.buffer.active;
+        let last=b.baseY+b.cursorY-1;
+        if(last<0)return false;
+        let first=last;
+        while(first>0 && b.getLine(first).isWrapped)first--;
+        let actual='';
+        for(let i=first;i<=last;i++)actual+=b.getLine(i).translateToString(i===last);
+        return actual===expected;
+    }""", arg=value, timeout=10000)
+
+
+def exercise_terminal_layout(page):
+    dims=verify_terminal_size(page)
+    page.keyboard.type("PS1='KT> '")
+    page.keyboard.press('Enter')
+    page.wait_for_function("() => term.buffer.active.getLine(term.buffer.active.baseY+term.buffer.active.cursorY).translateToString(true)==='KT>'")
+    verify_long_input(page,dims[1]-13)
+    verify_long_input(page,dims[1]*2+7)
+    # Force width changes in both directions, plus a font-size change.
+    for key in ('ArrowRight','ArrowRight','ArrowLeft'):
+        previous=page.evaluate('term.cols')
+        page.locator('#handle').press(key)
+        page.wait_for_function('(old) => term.cols!==old',arg=previous)
+        verify_terminal_size(page)
+    previous=page.evaluate('term.cols')
+    page.locator('#larger').click()
+    page.wait_for_function('(old) => term.cols!==old',arg=previous)
+    _, cols=verify_terminal_size(page)
+    verify_long_input(page,cols*2+7)
+
+    # Exercise a real intermediate result after enough output to fill the screen.
+    page.locator('#menu').click()
+    page.locator('#list button').nth(2).click()
+    page.locator('.xterm-screen').click()
+    page.keyboard.type('kubectl run solo --image=nginx:1.28 -n practice')
+    page.keyboard.press('Enter')
+    page.keyboard.type('kubectl wait pod/solo --for=condition=Ready -n practice --timeout=90s')
+    page.keyboard.press('Enter')
+    expect(page.locator('.xterm-rows')).to_contain_text('pod/solo condition met',timeout=100000)
+    page.keyboard.type('for n in $(seq 1 60); do echo terminal-line-$n; done')
+    page.keyboard.press('Enter')
+    expect(page.locator('.xterm-rows')).to_contain_text('terminal-line-60')
+    before=page.evaluate('() => [term.rows, term.cols, document.querySelector("#term").getBoundingClientRect().bottom]')
+    page.locator('#check').click()
+    expect(page.locator('#result')).to_contain_text('기록했어요.',timeout=20000)
+    after=page.evaluate('() => [term.rows, term.cols, document.querySelector("#term").getBoundingClientRect().bottom]')
+    assert before==after,(before,after)
+    assert_terminal_geometry(page)
+    page.locator('.xterm-screen').click()
+    page.keyboard.type('echo terminal-still-visible')
+    page.keyboard.press('Enter')
+    expect(page.locator('.xterm-rows')).to_contain_text('terminal-still-visible')
+    page.keyboard.type('kubectl delete pod solo -n practice')
+    page.keyboard.press('Enter')
+    expect(page.locator('.xterm-rows')).to_contain_text('deleted',timeout=20000)
+    page.locator('#check').click()
+    expect(page.locator('#result')).to_contain_text('완료했어요.',timeout=20000)
+    # Return to the fresh state expected by the rest of the live suite.
+    page.once('dialog',lambda dialog:dialog.accept())
+    page.locator('#reset').click()
+    expect(page.locator('#result')).to_contain_text('초기화 완료',timeout=100000)
+    print('Terminal dimensions, wrapping, resize and intermediate result layout passed',flush=True)
+
+
 def exercise_browser(lab):
     server.lab=lab
     server.status.update(ready=False,message='전용 클러스터를 준비하세요.')
@@ -43,6 +153,7 @@ def exercise_browser(lab):
             page.locator('#quiz input').first.check()
             page.locator('#check').click()
             expect(page.locator('#count')).to_contain_text('1 / 14')
+            exercise_terminal_layout(page)
             page.locator('[data-tab=editor]').click()
             expect(page.locator('#filemsg')).to_contain_text('deployment.yaml',timeout=15000)
             page.locator('#source').fill('# browser\n'+page.locator('#source').input_value())

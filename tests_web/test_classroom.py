@@ -127,3 +127,27 @@ class BrowserLaunch(unittest.TestCase):
         server.open_classroom(self.url)
         run.assert_not_called()
         browser.assert_not_called()
+
+
+class TerminalResize(unittest.TestCase):
+    def test_pty_and_detached_child_get_new_size(self):
+        import os
+        import pty
+        import signal
+        from unittest.mock import Mock
+        master, slave = pty.openpty()
+        try:
+            proc = Mock()
+            proc.poll.return_value = None
+            server.resize(master, 32, 97, proc)
+            self.assertEqual(os.get_terminal_size(slave), (97, 32))
+            proc.send_signal.assert_called_once_with(signal.SIGWINCH)
+            # A completed process should not be signaled.
+            proc.reset_mock()
+            proc.poll.return_value = 0
+            server.resize(master, 20, 70, proc)
+            self.assertEqual(os.get_terminal_size(slave), (70, 20))
+            proc.send_signal.assert_not_called()
+        finally:
+            os.close(master)
+            os.close(slave)

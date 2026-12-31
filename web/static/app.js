@@ -160,7 +160,21 @@ $('reset').onclick=()=>{
     if(tab==='editor'&&!dirty)await files();
   });
 };
-function fitTerminal(){if(fit&&tab==='shell'&&$('setup').hidden)fit.fit()}
+function fitTerminal(){
+  // The unpadded terminal parent always has the real drawable dimensions.
+  const root=$('term');
+  if(!fit||tab!=='shell'||!$('setup').hidden||!root.clientWidth||!root.clientHeight)return;
+  const dims=fit.proposeDimensions();
+  if(!dims||!Number.isFinite(dims.cols)||!Number.isFinite(dims.rows))return;
+  const cols=Math.max(8,Math.min(500,dims.cols)),rows=Math.max(2,Math.min(200,dims.rows));
+  if(cols===dims.cols&&rows===dims.rows)fit.fit();
+  else if(cols!==term.cols||rows!==term.rows)term.resize(cols,rows);
+}
+let fitFrame=0,shellHandshake=false;
+function scheduleFit(){
+  cancelAnimationFrame(fitFrame);
+  fitFrame=requestAnimationFrame(fitTerminal);
+}
 function connect(){
   if(!info.ready)return;
   if(!window.Terminal||!window.FitAddon){report('터미널 패키지 설치를 확인하세요. Start.command로 다시 실행해 주세요.','warn');return}
@@ -168,24 +182,28 @@ function connect(){
     term=new Terminal({fontSize:14,fontFamily:'Menlo, Consolas, monospace',cursorBlink:true,
       scrollback:5000,theme:{background:'#101c28',foreground:'#e6eff6',cursor:'#8de4be',selectionBackground:'#355969'}});
     fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open($('term'));
-    term.onData(input=>send({input}));
-    term.onResize(({rows,cols})=>send({type:'resize',rows,cols}));
-    new ResizeObserver(fitTerminal).observe($('term'));
+    term.onData(input=>{if(shellHandshake)send({input})});
+    term.onResize(({rows,cols})=>{if(shellHandshake)send({type:'resize',rows,cols})});
+    new ResizeObserver(scheduleFit).observe($('term'));
+    document.fonts?.ready.then(scheduleFit);
   }
-  socket?.close();fitTerminal();
+  shellHandshake=false;socket?.close();fitTerminal();
   $('connection').textContent='연결 중…';
   const ws=new WebSocket('ws://'+location.host+'/shell');socket=ws;ws.binaryType='arraybuffer';
   ws.onopen=()=>{
     if(ws!==socket)return;
+    term.reset();
+    fitTerminal();
     send({token,rows:term.rows,cols:term.cols});
-    term.reset();term.focus();
+    shellHandshake=true;
+    term.focus();
   };
   ws.onmessage=e=>{
     if(ws!==socket)return;
     $('connection').textContent='● Linux · '+info.name;
     term.write(new Uint8Array(e.data));
   };
-  ws.onclose=()=>{if(ws===socket)$('connection').textContent='연결 종료 · 재연결하면 새 셸이 열려요.'};
+  ws.onclose=()=>{if(ws===socket){shellHandshake=false;$('connection').textContent='연결 종료 · 재연결하면 새 셸이 열려요.'}};
 }
 function send(msg){if(socket?.readyState===1)socket.send(JSON.stringify(msg))}
 $('retry').onclick=connect;
